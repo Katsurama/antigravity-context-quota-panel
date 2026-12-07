@@ -2,6 +2,12 @@
   <img src="assets/logo.svg" width="88" height="88" alt="上下文与额度插件图标" />
   <h1>Antigravity 上下文与额度侧边栏插件</h1>
   <p>基于官方原生 Sidecar UI 机制的窄版中文监控面板 — 不修改 <code>app.asar</code>，客户端更新不失效</p>
+  <p>
+    <a href="https://github.com/Katsurama/antigravity-context-quota-panel/releases"><img src="https://img.shields.io/github/v/release/Katsurama/antigravity-context-quota-panel?style=flat&amp;color=2EA043" alt="Latest Release" /></a>
+    <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-08C?style=flat" alt="License: MIT" /></a>
+    <img src="https://img.shields.io/badge/macOS%20%7C%20Linux-4493F8?style=flat" alt="macOS | Linux" />
+    <img src="https://img.shields.io/badge/Sidecar%20Native-Zero--Patch-7c3aed?style=flat" alt="Zero Patch Sidecar" />
+  </p>
 </div>
 
 ---
@@ -35,15 +41,16 @@
   - 自动匹配当前对话所用模型默认上限（`Gemini 4 / Orchestrator` 512K、`Gemini 3.8 Flash` 256K、`Claude` 200K、`GPT-OSS` 128K）。
   - 点击「上限」卡片支持**按当前模型独立自定义上限**（`128K` / `200K` / `256K` / `512K` / `1M` 或恢复自动）。
 - **直观的 5 小时 & 周滚动额度看板**：
-  - 自动识别当前对话窗口使用的模型组（如 `Gemini Models` / `Claude and GPT models`）。
-  - 采用与上下文卡一致的大字百分比 + 进度条，并列对比 **5 小时额度** 与 **周额度**，自动标记 **`最紧`** 额度与中文重置倒计时。
+  - 自动识别当前对话窗口使用的模型池并切换主题色系（`Gemini Models` 蓝紫池 / `Claude and GPT models` 橙色池）。
+  - 采用与上下文卡一致的大字百分比 + **10 格 5 档分段额度条**，并列对比 **5 小时额度** 与 **周额度**，自动标记 **`最紧`** 额度与中文重置倒计时。
+  - **额度耗尽预测**：基于本地持久化环形快照追踪近期消耗斜率，在周期内推算 `按当前速度约 XhYm 后耗尽` 或 `按当前速度重置前够用`。
 - **实时监控增强**：
-  - **自动跟随当前对话窗口**：直接读取当前窗口的会话上下文，无需手动切换；支持近 20 次调用上下文增长曲线、生成速度（`tok/s`）与缓存命中率。
+  - **自动跟随当前对话窗口**：直接读取当前窗口的会话上下文，展示本轮变化增量（`+XXK` / `-XXK`）、新输入/缓存/输出三段构成条（含思考 Token）、近 20 次增长趋势、生成速度（`tok/s`）与缓存命中率，自动美化内部模型代号。
   - 提供**一键自动压缩上下文（`/compact`）**按钮（类似 Claude Code，占用 ≥ 75% 时高亮提醒），直接调用原生对话服务触发压缩。
-  - 内置**插件内检查与一键更新**：右上角支持检查 GitHub 新版本并一键热更新覆盖安装（Sidecar 自动重启生效），同时保留剪贴板复制与快捷键 `R` 刷新。
-- **历史用量与月历热力图**：
-  - 统计本机累计 / 今日 / 本月 / 年度 Token 消耗与 API 参考折算，支持点击设置自定义订阅月费计算回本倍数。
-  - 展示 **Top 5 模型消耗排行**、输入/缓存/输出比例构成条及 4 色系可切换月历热力图。
+  - 内置**插件内检查与一键更新**与**自定义悬浮提示**：鼠标悬停在右上角按钮（`检查更新 ↓` / `复制状态摘要` / `立即刷新 R`）即显示清晰中文气泡提示，支持直接从 GitHub 拉取更新并自动重启 Sidecar 生效。
+- **历史用量、月度波形与连续活跃统计**：
+  - 统计本机累计 / 今日 / 本月 / 年度 Token 消耗与 API 参考折算，并展示**连续活跃天数**、**缓存累计省费（USD）**与总调用次数，支持点击设置自定义订阅月费计算回本倍数。
+  - 展示 **Top 5 模型消耗与平均生成速度（`tok/s`）排行**、输入/缓存/输出构成条，以及支持在 **日历热力图** 与 **月度脉冲波形图** 之间自由切换的交互式月度视图。
 
 ---
 
@@ -78,6 +85,14 @@ chmod +x install.sh update.sh uninstall.sh
    ```
 4. 打开 Antigravity 左侧栏 **Customizations（插件管理）**，确认 **「上下文与额度」** 处于开启状态即可（无需重启客户端）。
 
+### 🤖 给 AI 智能体的一键安装指令
+
+也可以直接把仓库地址交给 Antigravity 对话中的 AI 助手，执行以下命令即可自动部署到插件目录：
+
+```bash
+git clone https://github.com/Katsurama/antigravity-context-quota-panel.git ~/.gemini/antigravity/scratch/antigravity-context-quota-panel && cd ~/.gemini/antigravity/scratch/antigravity-context-quota-panel && chmod +x install.sh update.sh uninstall.sh && ./install.sh
+```
+
 ---
 
 ## 🚀 怎么使用
@@ -90,10 +105,10 @@ chmod +x install.sh update.sh uninstall.sh
    - 点击卡片底部的 **`一键压缩上下文 (/compact)`** 按钮，可直接触发当前会话的 `/compact` 上下文压缩，并在数秒后自动刷新状态。
    - 下方查看当前使用模型组的 **5 小时额度 / 周额度** 与 **最紧** 提醒；点击底部「其他模型组」可展开查看其余模型额度。
 3. **「历史用量」页**：
-   - 点击右上角 `本月 xx 回本` 胶囊可在行内填写或修改实际订阅月费（支持 USD / CNY）。
-   - 点击月历方块查看当日明细，点击图例左侧圆点切换热力图色系。
+   - 顶部摘要条实时展示连续活跃天数、缓存节省费用与总调用次数；点击右上角 `本月 xx 回本` 胶囊可在行内修改订阅月费（支持 USD / CNY）。
+   - 点击 **`日历 / 波形`** 可在月历热力图与月度脉冲波形柱状图之间切换，点击任意日期方块或柱条查看当日详细构成；点击图例左侧圆点切换 4 套配色。
 4. **右上角工具栏与自动刷新**：
-   - 从左到右依次为：**检查更新（`↓`）**、**复制当前状态摘要**、**立即刷新（`↻`，面板聚焦时按 `R` 键可快捷刷新）**。
+   - 从左到右依次为：**检查更新（`↓`）**、**复制状态摘要**、**立即刷新（`↻`，面板聚焦时按 `R` 键可快捷刷新）**，鼠标悬停即显示气泡说明。
    - 默认每 **30 秒** 自动刷新一次，侧边栏隐藏时自动暂停，节省内存与后台开销。
 
 ---

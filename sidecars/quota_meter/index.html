@@ -28,6 +28,7 @@
       --warn-soft: rgba(217, 119, 6, 0.14);
       --danger: #dc2626;
       --danger-soft: rgba(220, 38, 38, 0.13);
+      --pool-claude: #ea580c;
 
       --h0: #e9ecf4;
       --h1: #ddd6fe;
@@ -59,6 +60,7 @@
       --warn-soft: rgba(245, 158, 11, 0.16);
       --danger: #ef4444;
       --danger-soft: rgba(239, 68, 68, 0.16);
+      --pool-claude: #fb923c;
 
       --h0: #1e202b;
       --h1: #3f1e6b;
@@ -143,6 +145,31 @@
     .icon-btn.is-spinning svg { animation: spin 0.7s linear infinite; }
     .icon-btn svg { transform-origin: center; }
     @keyframes spin { to { transform: rotate(360deg); } }
+    /* 自定义悬浮提示：Sidecar Webview 下原生 title 常不弹出 */
+    .icon-btn[data-tip]::after {
+      content: attr(data-tip);
+      position: absolute;
+      top: calc(100% + 6px);
+      right: 0;
+      background: var(--cq-fg);
+      color: var(--cq-bg);
+      font-size: 10px;
+      font-weight: 600;
+      padding: 3px 7px;
+      border-radius: 5px;
+      white-space: nowrap;
+      pointer-events: none;
+      opacity: 0;
+      transform: translateY(-2px);
+      transition: opacity 0.14s ease, transform 0.14s ease;
+      z-index: 120;
+      box-shadow: 0 3px 10px rgba(0, 0, 0, 0.22);
+    }
+    .icon-btn[data-tip]:hover::after,
+    .icon-btn[data-tip]:focus-visible::after {
+      opacity: 1;
+      transform: translateY(0);
+    }
     .update-dot {
       display: none;
       position: absolute;
@@ -296,11 +323,54 @@
       margin-bottom: 6px;
       gap: 6px;
     }
+    .hero-pct-wrap {
+      display: flex;
+      align-items: baseline;
+      gap: 6px;
+      min-width: 0;
+    }
     .hero-pct {
       font-size: 22px;
       font-weight: 800;
       letter-spacing: -0.02em;
       line-height: 1.1;
+    }
+    .delta-badge {
+      font-size: 9.5px;
+      font-weight: 650;
+      padding: 1px 5px;
+      border-radius: 999px;
+      background: var(--cq-subcard);
+      color: var(--cq-muted);
+      white-space: nowrap;
+    }
+    .delta-badge.is-neg {
+      background: var(--ok-soft);
+      color: var(--ok);
+    }
+    .delta-badge.is-spike {
+      background: var(--warn-soft);
+      color: var(--warn);
+    }
+    .ctx-comp-wrap {
+      margin-bottom: 7px;
+    }
+    .ctx-comp-bar {
+      display: flex;
+      height: 4px;
+      border-radius: 999px;
+      overflow: hidden;
+      background: var(--cq-subcard);
+      gap: 1px;
+      margin-bottom: 4px;
+    }
+    .ctx-comp-text {
+      display: flex;
+      justify-content: space-between;
+      gap: 6px;
+      font-size: 9.5px;
+      color: var(--cq-muted);
+      flex-wrap: wrap;
     }
     .hero-sub {
       font-size: 10.5px;
@@ -484,6 +554,35 @@
       padding: 9px;
       margin-bottom: 8px;
     }
+    .active-group-card.pool-claude {
+      background: linear-gradient(155deg, var(--cq-card), color-mix(in srgb, var(--pool-claude) 8%, transparent));
+      border-color: color-mix(in srgb, var(--pool-claude) 45%, transparent);
+    }
+    .pill-claude {
+      background: color-mix(in srgb, var(--pool-claude) 15%, transparent);
+      color: var(--pool-claude);
+    }
+    .seg-bar {
+      display: grid;
+      grid-template-columns: repeat(10, minmax(0, 1fr));
+      gap: 2px;
+      margin-bottom: 5px;
+    }
+    .seg-cell {
+      height: 4.5px;
+      border-radius: 1.5px;
+      background: var(--cq-border-soft);
+      transition: background 0.2s;
+    }
+    .q-tile-forecast {
+      font-size: 9px;
+      margin-top: 2px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .q-tile-forecast.is-risk { color: var(--warn); }
+    .q-tile-forecast.is-safe { color: var(--ok); }
     .active-dot {
       width: 6px;
       height: 6px;
@@ -686,6 +785,83 @@
       font-weight: 600;
       color: var(--cq-fg-2);
     }
+    .view-toggle {
+      display: inline-flex;
+      background: var(--cq-subcard);
+      border: 1px solid var(--cq-border);
+      border-radius: 5px;
+      padding: 1px;
+      gap: 1px;
+    }
+    .view-toggle-btn {
+      background: transparent;
+      border: none;
+      color: var(--cq-muted);
+      font-size: 9.5px;
+      font-weight: 600;
+      font-family: inherit;
+      padding: 1px 5px;
+      border-radius: 4px;
+      cursor: pointer;
+    }
+    .view-toggle-btn.active {
+      background: var(--cq-card);
+      color: var(--cq-fg);
+    }
+    .hist-strip {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+      background: var(--cq-subcard);
+      border: 1px solid var(--cq-border-soft);
+      border-radius: 7px;
+      padding: 4px 7px;
+      margin-bottom: 8px;
+      font-size: 9.5px;
+      color: var(--cq-muted);
+      flex-wrap: wrap;
+    }
+    .hist-strip strong { color: var(--cq-fg-2); font-weight: 650; }
+    .pulse-wrap {
+      background: var(--cq-subcard);
+      border: 1px solid var(--cq-border-soft);
+      border-radius: 7px;
+      padding: 6px 5px 4px;
+      margin-bottom: 7px;
+    }
+    .pulse-bars {
+      display: flex;
+      align-items: flex-end;
+      gap: 2px;
+      height: 76px;
+    }
+    .pulse-col {
+      flex: 1;
+      height: 100%;
+      display: flex;
+      align-items: flex-end;
+      cursor: pointer;
+      border-radius: 2px;
+    }
+    .pulse-col.future { opacity: 0.25; cursor: default; }
+    .pulse-col.selected .pulse-bar {
+      outline: 1.5px solid var(--sel-ring);
+      outline-offset: 0.5px;
+    }
+    .pulse-bar {
+      width: 100%;
+      min-height: 2px;
+      border-radius: 2px 2px 1px 1px;
+      transition: height 0.25s ease, opacity 0.15s;
+    }
+    .pulse-axis {
+      display: flex;
+      justify-content: space-between;
+      font-size: 8.5px;
+      color: var(--cq-muted);
+      margin-top: 3px;
+    }
     .nav-mini {
       background: var(--cq-subcard);
       border: 1px solid var(--cq-border);
@@ -841,7 +1017,7 @@
       <span class="hdr-name">上下文与额度</span>
     </div>
     <div class="hdr-actions">
-      <button class="icon-btn" id="btn-update" title="检查插件更新" type="button">
+      <button class="icon-btn" id="btn-update" data-tip="检查插件更新" aria-label="检查插件更新" type="button">
         <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
           <path d="M8 2.5v7.5"></path>
           <path d="M4.8 7.2L8 10.4l3.2-3.2"></path>
@@ -849,13 +1025,13 @@
         </svg>
         <span class="update-dot" aria-hidden="true"></span>
       </button>
-      <button class="icon-btn" id="btn-copy" title="复制当前状态摘要" type="button">
+      <button class="icon-btn" id="btn-copy" data-tip="复制状态摘要" aria-label="复制状态摘要" type="button">
         <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
           <rect x="5.5" y="5.5" width="8" height="8.5" rx="1.5"></rect>
           <path d="M10.5 5.5V3.5A1.5 1.5 0 0 0 9 2H3.5A1.5 1.5 0 0 0 2 3.5V9a1.5 1.5 0 0 0 1.5 1.5h2"></path>
         </svg>
       </button>
-      <button class="icon-btn" id="btn-refresh" title="立即刷新 (快捷键 R)" type="button">
+      <button class="icon-btn" id="btn-refresh" data-tip="立即刷新 (R)" aria-label="立即刷新 (快捷键 R)" type="button">
         <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
           <path d="M13.8 8A5.8 5.8 0 1 1 8 2.2c1.9 0 3.6.9 4.7 2.3"></path>
           <path d="M13.8 2.2v2.8H11"></path>
@@ -906,7 +1082,10 @@
       <div class="conv-name" id="conv-title" style="display:none"></div>
 
       <div class="hero-row">
-        <span class="hero-pct tabular" id="ctx-hero-pct">--%</span>
+        <div class="hero-pct-wrap">
+          <span class="hero-pct tabular" id="ctx-hero-pct">--%</span>
+          <span class="delta-badge tabular" id="ctx-delta" style="display:none">--</span>
+        </div>
         <span class="hero-sub tabular" id="ctx-hero-ratio">-- / --</span>
       </div>
       <div class="track">
@@ -943,6 +1122,15 @@
           <span class="tabular" id="spark-turns">-- 轮</span>
         </div>
         <svg class="spark-svg" id="spark-svg" viewBox="0 0 200 24" preserveAspectRatio="none"></svg>
+      </div>
+
+      <div class="ctx-comp-wrap" id="ctx-comp-wrap" style="display:none">
+        <div class="ctx-comp-bar">
+          <div class="comp-seg-in" id="ctx-seg-in" style="width:0%"></div>
+          <div class="comp-seg-cache" id="ctx-seg-cache" style="width:0%"></div>
+          <div class="comp-seg-out" id="ctx-seg-out" style="width:0%"></div>
+        </div>
+        <div class="ctx-comp-text tabular" id="ctx-comp-text">--</div>
       </div>
 
       <div class="meta-strip tabular">
@@ -1029,8 +1217,20 @@
         </div>
       </div>
 
+      <div class="hist-strip tabular" id="hist-strip" style="display:none">
+        <span id="hist-streak">连续活跃 <strong>--</strong></span>
+        <span id="hist-saved">缓存省费 <strong>--</strong></span>
+        <span id="hist-calls">调用 <strong>--</strong></span>
+      </div>
+
       <div class="heat-hd">
-        <div style="font-weight:650;font-size:11.5px">Token 活动（每月）</div>
+        <div style="display:flex;align-items:center;gap:6px">
+          <span style="font-weight:650;font-size:11.5px">Token 活动</span>
+          <div class="view-toggle" id="hist-view-toggle">
+            <button class="view-toggle-btn active" data-view="cal" type="button">日历</button>
+            <button class="view-toggle-btn" data-view="pulse" type="button">波形</button>
+          </div>
+        </div>
         <div class="heat-nav tabular">
           <button class="nav-mini" id="btn-m-prev" type="button" aria-label="上个月">‹</button>
           <span id="heat-month-lbl">--</span>
@@ -1038,6 +1238,7 @@
         </div>
       </div>
       <div class="month-grid" id="month-grid"></div>
+      <div class="pulse-wrap" id="month-pulse" style="display:none"></div>
       <div class="day-detail" id="day-detail">点击日期方块查看当日详细构成</div>
 
       <div class="heat-legend">
@@ -1322,15 +1523,38 @@
       `;
     }
 
+    function tierColor(pct) {
+      if (pct >= 75) return '#10b981';
+      if (pct >= 50) return '#22c55e';
+      if (pct >= 30) return '#f59e0b';
+      if (pct >= 15) return '#f97316';
+      return '#ef4444';
+    }
+
+    function renderSegmentedBar(pct, disabled) {
+      const filled = disabled ? 0 : Math.max(pct > 0 ? 1 : 0, Math.round(pct / 10));
+      const col = disabled ? 'var(--cq-muted)' : tierColor(pct);
+      let html = '<div class="seg-bar">';
+      for (let i = 0; i < 10; i++) {
+        html += `<span class="seg-cell" style="background:${i < filled ? col : 'var(--cq-border-soft)'}"></span>`;
+      }
+      html += '</div>';
+      return html;
+    }
+
     function renderGroupHeroCard(g, planName, isActiveCard) {
       const tight = g.tightestBucket || g.buckets[0];
       const tightCol = tight ? (tight.disabled ? 'var(--cq-muted)' : quotaColor(tight.percent)) : 'var(--ok)';
       const tightPct = tight ? (tight.disabled ? 0 : tight.percent) : 0;
+      const isClaudePool = g.pool === 'claude';
 
       const tilesHtml = (g.buckets || []).map((b) => {
         const isTight = tight && b.bucketId === tight.bucketId;
-        const col = b.disabled ? 'var(--cq-muted)' : quotaColor(b.percent);
+        const col = b.disabled ? 'var(--cq-muted)' : tierColor(b.percent);
         const ftText = b.disabled ? '周已耗尽，暂不适用' : fmtResetShort(b.resetTime);
+        const fcHtml = !b.disabled && b.forecast?.label
+          ? `<div class="q-tile-forecast ${b.forecast.willDepleteBeforeReset ? 'is-risk' : 'is-safe'}">${b.forecast.label}</div>`
+          : '';
         return `
           <div class="q-tile${isTight ? ' is-tightest' : ''}${b.disabled ? ' is-disabled' : ''}">
             <div class="q-tile-hd">
@@ -1338,23 +1562,22 @@
               ${isTight ? '<span class="tight-badge">最紧</span>' : ''}
             </div>
             <div class="q-tile-val tabular" style="color:${col}">${b.disabled ? '已锁定' : `${b.percent}%`}</div>
-            <div class="track" style="height:4px;margin-bottom:4px">
-              <div class="fill" style="width:${b.disabled ? 0 : b.percent}%;background:${b.disabled ? 'var(--cq-muted)' : barGradient(col)}"></div>
-            </div>
+            ${renderSegmentedBar(b.percent, b.disabled)}
             <div class="q-tile-ft tabular">${ftText}</div>
+            ${fcHtml}
           </div>
         `;
       }).join('');
 
       return `
-        <div class="${isActiveCard ? 'active-group-card' : 'card'}">
+        <div class="${isActiveCard ? `active-group-card${isClaudePool ? ' pool-claude' : ''}` : 'card'}">
           <div class="card-hd">
             <div class="card-title">
               ${isActiveCard ? '<span class="active-dot"></span>' : ''}
               <span>${isActiveCard ? `当前：${g.displayName}` : g.displayName}</span>
             </div>
             ${isActiveCard
-              ? `<span class="pill pill-accent">Google AI ${planName}</span>`
+              ? `<span class="pill ${isClaudePool ? 'pill-claude' : 'pill-accent'}">Google AI ${planName}</span>`
               : `<span class="pill pill-danger" style="display:${tightPct === 0 ? 'inline-block' : 'none'}">已耗尽</span>`
             }
           </div>
@@ -1371,6 +1594,19 @@
         </div>
       `;
     }
+
+    let histViewMode = localStorage.getItem('cq_hist_view') === 'pulse' ? 'pulse' : 'cal';
+    document.querySelectorAll('#hist-view-toggle .view-toggle-btn').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.view === histViewMode);
+      btn.onclick = () => {
+        histViewMode = btn.dataset.view;
+        localStorage.setItem('cq_hist_view', histViewMode);
+        document.querySelectorAll('#hist-view-toggle .view-toggle-btn').forEach((b) => {
+          b.classList.toggle('active', b.dataset.view === histViewMode);
+        });
+        if (lastData?.history) renderHeatmap(lastData.history);
+      };
+    });
 
     function renderHeatmap(history) {
       const today = new Date();
@@ -1393,27 +1629,57 @@
       if (!selectedYmd) selectedYmd = todayYmd;
 
       const grid = document.getElementById('month-grid');
-      grid.innerHTML = '';
-      for (let day = 1; day <= daysInMonth; day++) {
-        const k = `${y}-${String(m + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
-        const rec = dailyMap[k];
-        const tok = rec?.total || 0;
-        const isFuture = k > todayYmd;
-        let lvl = 0;
-        if (tok > 0 && maxMonthTok > 0) {
-          const r = tok / maxMonthTok;
-          lvl = r >= 0.75 ? 4 : r >= 0.45 ? 3 : r >= 0.2 ? 2 : 1;
+      const pulse = document.getElementById('month-pulse');
+      grid.style.display = histViewMode === 'cal' ? 'grid' : 'none';
+      pulse.style.display = histViewMode === 'pulse' ? 'block' : 'none';
+
+      if (histViewMode === 'cal') {
+        grid.innerHTML = '';
+        for (let day = 1; day <= daysInMonth; day++) {
+          const k = `${y}-${String(m + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+          const rec = dailyMap[k];
+          const tok = rec?.total || 0;
+          const isFuture = k > todayYmd;
+          let lvl = 0;
+          if (tok > 0 && maxMonthTok > 0) {
+            const r = tok / maxMonthTok;
+            lvl = r >= 0.75 ? 4 : r >= 0.45 ? 3 : r >= 0.2 ? 2 : 1;
+          }
+          const cell = document.createElement('div');
+          cell.className = `day-cell lvl-${lvl}${isFuture ? ' future' : ''}${k === todayYmd ? ' is-today' : ''}${selectedYmd === k ? ' selected' : ''}`;
+          cell.textContent = String(day);
+          if (!isFuture) {
+            cell.onclick = () => {
+              selectedYmd = k;
+              renderHeatmap(history);
+            };
+          }
+          grid.appendChild(cell);
         }
-        const cell = document.createElement('div');
-        cell.className = `day-cell lvl-${lvl}${isFuture ? ' future' : ''}${k === todayYmd ? ' is-today' : ''}${selectedYmd === k ? ' selected' : ''}`;
-        cell.textContent = String(day);
-        if (!isFuture) {
-          cell.onclick = () => {
-            selectedYmd = k;
+      } else {
+        let barsHtml = '';
+        for (let day = 1; day <= daysInMonth; day++) {
+          const k = `${y}-${String(m + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+          const tok = dailyMap[k]?.total || 0;
+          const isFuture = k > todayYmd;
+          const hPct = tok > 0 && maxMonthTok > 0 ? Math.max(6, Math.round((tok / maxMonthTok) * 100)) : 3;
+          let bg = 'var(--h0)';
+          if (tok > 0 && maxMonthTok > 0) {
+            const r = tok / maxMonthTok;
+            bg = r >= 0.75 ? 'var(--h4)' : r >= 0.45 ? 'var(--h3)' : r >= 0.2 ? 'var(--h2)' : 'var(--h1)';
+          }
+          barsHtml += `<div class="pulse-col${isFuture ? ' future' : ''}${selectedYmd === k ? ' selected' : ''}" data-ymd="${k}"><div class="pulse-bar" style="height:${hPct}%;background:${bg}"></div></div>`;
+        }
+        pulse.innerHTML = `
+          <div class="pulse-bars">${barsHtml}</div>
+          <div class="pulse-axis tabular"><span>1日</span><span>峰值 ${fmtTok(maxMonthTok)}</span><span>${daysInMonth}日</span></div>
+        `;
+        pulse.querySelectorAll('.pulse-col:not(.future)').forEach((col) => {
+          col.onclick = () => {
+            selectedYmd = col.dataset.ymd;
             renderHeatmap(history);
           };
-        }
-        grid.appendChild(cell);
+        });
       }
 
       const detail = document.getElementById('day-detail');
@@ -1465,9 +1731,33 @@
       // Section 1: 上下文
       document.getElementById('ctx-hero-pct').textContent = `${pct}%`;
       document.getElementById('ctx-hero-pct').style.color = cCol;
+      const deltaEl = document.getElementById('ctx-delta');
+      if (typeof c.deltaTokens === 'number' && c.deltaTokens !== 0) {
+        deltaEl.style.display = 'inline-block';
+        deltaEl.textContent = `${c.deltaTokens > 0 ? '+' : '-'}${fmtTok(Math.abs(c.deltaTokens))}`;
+        deltaEl.className = `delta-badge tabular${c.deltaTokens < 0 ? ' is-neg' : c.deltaTokens >= 30000 ? ' is-spike' : ''}`;
+      } else {
+        deltaEl.style.display = 'none';
+      }
       document.getElementById('ctx-hero-ratio').textContent = `${fmtTok(c.usedTokens)} / ${fmtTok(budget)}`;
       document.getElementById('ctx-bar').style.width = `${pct}%`;
       document.getElementById('ctx-bar').style.background = barGradient(cCol);
+
+      const ctxCompWrap = document.getElementById('ctx-comp-wrap');
+      if (c.hasData && c.usedTokens > 0) {
+        ctxCompWrap.style.display = 'block';
+        const pInCtx = ((c.uncachedInput / c.usedTokens) * 100).toFixed(1);
+        const pCacheCtx = ((c.cacheRead / c.usedTokens) * 100).toFixed(1);
+        const pOutCtx = ((c.outputTokens / c.usedTokens) * 100).toFixed(1);
+        document.getElementById('ctx-seg-in').style.width = `${pInCtx}%`;
+        document.getElementById('ctx-seg-cache').style.width = `${pCacheCtx}%`;
+        document.getElementById('ctx-seg-out').style.width = `${pOutCtx}%`;
+        const thinkSuffix = c.thinkingTokens > 0 ? ` (思考 ${fmtTok(c.thinkingTokens)})` : '';
+        document.getElementById('ctx-comp-text').innerHTML =
+          `<span>新输入 ${fmtTok(c.uncachedInput)} · 缓存 ${fmtTok(c.cacheRead)}</span><span>输出 ${fmtTok(c.outputTokens)}${thinkSuffix}</span>`;
+      } else {
+        ctxCompWrap.style.display = 'none';
+      }
 
       const statusPill = document.getElementById('ctx-status-pill');
       statusPill.textContent = pct >= 85 ? '建议 /compact' : pct >= 65 ? '偏高' : '正常';
@@ -1555,6 +1845,13 @@
         document.getElementById('leg-cache').textContent = `缓存 ${pCache}%`;
         document.getElementById('leg-out').textContent = `输出 ${pOut}%`;
 
+        const histStrip = document.getElementById('hist-strip');
+        histStrip.style.display = 'flex';
+        document.getElementById('hist-streak').innerHTML = `连续活跃 <strong>${h.streakDays || 0} 天</strong>`;
+        const savedVal = (h.totalCacheSavedUsd || 0).toFixed(2);
+        document.getElementById('hist-saved').innerHTML = `缓存省费 <strong>≈$${savedVal}</strong>`;
+        document.getElementById('hist-calls').innerHTML = `调用 <strong>${h.totalCalls || 0} 次</strong>`;
+
         renderHeatmap(h);
 
         const rankCard = document.getElementById('model-rank-card');
@@ -1567,7 +1864,7 @@
             <div class="rank-row">
               <div class="rank-top">
                 <span class="rank-name">${m.label}</span>
-                <span class="rank-val tabular">${fmtTok(m.tokens)} · ${m.sharePercent}%</span>
+                <span class="rank-val tabular">${fmtTok(m.tokens)} · ${m.sharePercent}%${m.avgTps > 0 ? ` · ${m.avgTps} tok/s` : ''}</span>
               </div>
               <div class="track" style="height:4px;margin-bottom:0">
                 <div class="fill" style="width:${m.sharePercent}%;background:var(--accent)"></div>
@@ -1762,12 +2059,14 @@
         }
         if (data.hasUpdate) {
           btn.classList.add('has-update');
-          btn.title = `发现新版本 v${data.latestVersion}（点击更新）`;
+          btn.dataset.tip = `发现新版本 v${data.latestVersion} (点击更新)`;
+          btn.setAttribute('aria-label', `发现新版本 v${data.latestVersion}（点击更新）`);
           document.getElementById('update-bar-msg').textContent = `发现新版本 v${data.latestVersion}`;
           document.getElementById('update-bar').style.display = 'flex';
         } else {
           btn.classList.remove('has-update');
-          btn.title = `已是最新版本 v${data.currentVersion}`;
+          btn.dataset.tip = `已是最新 v${data.currentVersion}`;
+          btn.setAttribute('aria-label', `已是最新版本 v${data.currentVersion}`);
           if (manual) showToast(`已是最新版本 v${data.currentVersion}`);
         }
       } catch (err) {

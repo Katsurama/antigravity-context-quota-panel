@@ -1,18 +1,21 @@
 /**
- * 上下文与额度 Sidecar 后端 v2.3
- * 1. 通过 RetrieveUserQuotaSummary 获取真实的 5 小时滚动额度与周额度，并自动匹配当前窗口所用模型组；
- * 2. 按模型自动识别上下文上限（Gemini 4: 512K / Flash: 256K / Claude: 200K / GPT-OSS: 128K），提取精确上下文占用、近期增长曲线、缓存命中率与生成速度；
- * 3. 聚合本机历史 Token 消耗（Total / Today / Month / Year）、按日热力图及 Top 5 模型排行；
- * 4. 提供一键系统剪贴板复制 (/api/copy)、一键自动压缩上下文 (/api/compact -> /compact) 及插件内检查/应用更新。
+ * 上下文与额度 Sidecar 后端 v2.5
+ * 1. 通过 RetrieveUserQuotaSummary 获取 5 小时/周滚动额度，自动匹配当前模型池，记录快照并计算耗尽预测；
+ * 2. 按模型自动识别上下文上限与名称映射，提取精确上下文占用、本轮变化、构成拆解、增长趋势与生成速度；
+ * 3. 聚合本机历史 Token 消耗（Total / Today / Month / Year / Streak / 缓存省费）、按日热力/脉冲视图及 Top 5 模型均速排行；
+ * 4. 提供一键剪贴板复制 (/api/copy)、一键压缩上下文 (/api/compact -> /compact) 及插件内检查/热更新。
  */
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { SidecarApp, Response } from 'sidecar_sdk';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const PLUGIN_ROOT = join(__dirname, '..', '..');
+const SNAPSHOT_FILE = join(PLUGIN_ROOT, '.quota-snapshots.json');
+const SNAPSHOT_MAX_ENTRIES = 120;
+const SNAPSHOT_WINDOW_MS = 24 * 3600_000;
 const GITHUB_RAW_BASE = 'https://raw.githubusercontent.com/Katsurama/antigravity-context-quota-panel/main';
 const GITHUB_REPO_URL = 'https://github.com/Katsurama/antigravity-context-quota-panel';
 const UPDATE_FILES = [
@@ -82,6 +85,87 @@ function resolveModelContextLimit(canonicalId = '', modelLabel = '') {
 }
 
 /**
+ * 将原始模型 ID 美化为可读名称，避免暴露内部 MODEL_PLACEHOLDER_* 代号
+ */
+function formatModelLabel(rawId = '', labelMap = null) {
+  if (!rawId) return '未知模型';
+  if (labelMap && labelMap.has(rawId)) return labelMap.get(rawId);
+  const ph = rawId.match(/^MODEL_PLACEHOLDER_([A-Z0-9]+)$/i);
+  if (ph) return `预览模型 (${ph[1]})`;
+  return rawId;
+}
+
+function loadQuotaSnapshots() {
+  try {
+    if (!existsSync(SNAPSHOT_FILE)) return [];
+    const parsed = JSON.parse(readFileSync(SNAPSHOT_FILE, 'utf-8'));
+    if (!Array.isArray(parsed)) return [];
+    const cutoff = Date.now() - SNAPSHOT_WINDOW_MS;
+    return parsed.filter((s) => Number.isFinite(s?.ts) && s.ts >= cutoff && s?.buckets && typeof s.buckets === 'object');
+  } catch {
+    return [];
+  }
+}
+
+function saveQuotaSnapshots(snapshots) {
+  try {
+    writeFileSync(SNAPSHOT_FILE, JSON.stringify(snapshots.slice(-SNAPSHOT_MAX_ENTRIES)), 'utf-8');
+  } catch {
+    // 忽略只读目录或写入异常
+  }
+}
+
+function formatDurationShort(hours) {
+  const totalMins = Math.max(1, Math.round(hours * 60));
+  if (totalMins < 60) return `${totalMins}m`;
+  const days = Math.floor(totalMins / 1440);
+  const hrs = Math.floor((totalMins % 1440) / 60);
+  const mins = totalMins % 60;
+  if (days > 0) return hrs > 0 ? `${days}天${hrs}h` : `${days}天`;
+  return mins > 0 ? `${hrs}h${mins}m` : `${hrs}h`;
+}
+
+function computeBucketForecast(key, frac, resetTime, disabled, snapshots, nowMs) {
+  if (disabled || frac <= 0 || !Array.isArray(snapshots) || snapshots.length < 2) return null;
+  const recentCutoff = nowMs - 6 * 3600_000;
+  const series = [];
+  let prevVal = frac;
+  for (let i = snapshots.length - 1; i >= 0; i--) {
+    const snap = snapshots[i];
+    if (snap.ts < recentCutoff) break;
+    const val = snap.buckets?.[key];
+    if (typeof val !== 'number') continue;
+    // 若历史点明显低于当前/后一点，说明发生过周期重置，停止继续回溯
+    if (val < prevVal - 0.02) break;
+    series.unshift({ ts: snap.ts, val });
+    prevVal = val;
+  }
+  if (series.length < 2) return null;
+  const first = series[0];
+  const last = series[series.length - 1];
+  const spanHours = (last.ts - first.ts) / 3600_000;
+  const drop = first.val - last.val;
+  if (spanHours < 0.05 || drop <= 0) return null;
+
+  const dropPerHour = drop / spanHours;
+  if (dropPerHour < 0.002) return null;
+
+  const etaHours = frac / dropPerHour;
+  const etaMs = nowMs + etaHours * 3600_000;
+  const resetMs = Date.parse(resetTime || '');
+  const willDepleteBeforeReset = Number.isFinite(resetMs) ? etaMs < resetMs : true;
+
+  return {
+    burnPctPerHour: Number((dropPerHour * 100).toFixed(1)),
+    etaHours: Number(etaHours.toFixed(2)),
+    willDepleteBeforeReset,
+    label: willDepleteBeforeReset
+      ? `按当前速度约 ${formatDurationShort(etaHours)} 后耗尽`
+      : '按当前速度重置前够用',
+  };
+}
+
+/**
  * 解析 RetrieveUserQuotaSummary 分组并匹配当前会话正在使用的模型所属组
  */
 function buildQuotaSummary(summaryRes, activeModelLabel = '', activeModelId = '') {
@@ -107,7 +191,19 @@ function buildQuotaSummary(summaryRes, activeModelLabel = '', activeModelId = ''
   }
   if (matchedIdx < 0 && rawGroups.length > 0) matchedIdx = 0;
 
+  const nowMs = Date.now();
+  const snapshots = loadQuotaSnapshots();
+  const currentBucketMap = {};
+
   const groups = rawGroups.map((g, idx) => {
+    const displayName = g?.displayName || '模型组';
+    const pool = /claude|gpt/i.test(displayName) ? 'claude' : 'gemini';
+    const shortName = /gemini/i.test(displayName)
+      ? 'Gemini'
+      : /claude|gpt/i.test(displayName)
+      ? 'Claude/GPT'
+      : displayName;
+
     const rawBuckets = Array.isArray(g?.buckets) ? g.buckets : [];
     const buckets = rawBuckets.map((b) => {
       const win = b?.window === 'weekly' ? 'weekly' : '5h';
@@ -115,8 +211,12 @@ function buildQuotaSummary(summaryRes, activeModelLabel = '', activeModelId = ''
         ? Math.max(0, Math.min(1, b.remainingFraction))
         : 0;
       const percent = Math.round(frac * 1000) / 10;
+      const snapKey = `${displayName}:${b?.bucketId || win}`;
+      const disabled = Boolean(b?.disabled);
+      if (!disabled) currentBucketMap[snapKey] = Number(frac.toFixed(4));
       return {
         bucketId: b?.bucketId || '',
+        snapKey,
         window: win,
         windowLabel: win === 'weekly' ? '周额度' : '5小时额度',
         shortTag: win === 'weekly' ? '周' : '5h',
@@ -125,7 +225,7 @@ function buildQuotaSummary(summaryRes, activeModelLabel = '', activeModelId = ''
         percent,
         remainingFraction: frac,
         resetTime: b?.resetTime || '',
-        disabled: Boolean(b?.disabled),
+        disabled,
       };
     });
 
@@ -140,22 +240,32 @@ function buildQuotaSummary(summaryRes, activeModelLabel = '', activeModelId = ''
       }
     }
 
-    const displayName = g?.displayName || '模型组';
-    const shortName = /gemini/i.test(displayName)
-      ? 'Gemini'
-      : /claude|gpt/i.test(displayName)
-      ? 'Claude/GPT'
-      : displayName;
-
     return {
       displayName,
       shortName,
+      pool,
       description: g?.description || '',
       isActive: idx === matchedIdx,
       buckets,
       tightestBucket: tightest,
     };
   });
+
+  const lastSnap = snapshots[snapshots.length - 1];
+  const hasMeaningfulChange = !lastSnap
+    || nowMs - lastSnap.ts >= 5 * 60_000
+    || Object.entries(currentBucketMap).some(([k, v]) => Math.abs((lastSnap.buckets?.[k] ?? v) - v) >= 0.001);
+  if (hasMeaningfulChange && Object.keys(currentBucketMap).length > 0) {
+    snapshots.push({ ts: nowMs, buckets: currentBucketMap });
+    saveQuotaSnapshots(snapshots);
+  }
+
+  for (const g of groups) {
+    for (const b of g.buckets) {
+      b.forecast = computeBucketForecast(b.snapKey, b.remainingFraction, b.resetTime, b.disabled, snapshots, nowMs);
+      delete b.snapKey;
+    }
+  }
 
   groups.sort((a, b) => Number(b.isActive) - Number(a.isActive));
   const activeGroup = groups.find((g) => g.isActive) || groups[0] || null;
@@ -172,6 +282,8 @@ function extractContextAndSpeed(traj, modelConfigs = []) {
   let latestMeta = null;
   let latestUsage = null;
   let latestStepIdx = -1;
+  let prevTurnUsed = null;
+  let lastTurnUsed = null;
   let sessionAccumTotal = 0;
   const trendAll = [];
 
@@ -182,6 +294,8 @@ function extractContextAndSpeed(traj, modelConfigs = []) {
       const turnUsed = toNum(u.inputTokens) + toNum(u.cacheReadTokens) + toNum(u.outputTokens);
       sessionAccumTotal += turnUsed;
       trendAll.push(turnUsed);
+      prevTurnUsed = lastTurnUsed;
+      lastTurnUsed = turnUsed;
       latestUsage = u;
       latestMeta = meta;
       latestStepIdx = i;
@@ -194,6 +308,8 @@ function extractContextAndSpeed(traj, modelConfigs = []) {
     return {
       hasData: false,
       usedTokens: 0,
+      deltaTokens: null,
+      cacheSavedUsd: 0,
       budgetTokens: DEFAULT_CONTEXT_LIMIT,
       budgetSource: 'model_default',
       remainingTokens: DEFAULT_CONTEXT_LIMIT,
@@ -221,6 +337,8 @@ function extractContextAndSpeed(traj, modelConfigs = []) {
   const responseTokens = toNum(latestUsage.responseOutputTokens) || Math.max(0, outputTokens - thinkingTokens);
   const totalInput = uncachedInput + cacheRead;
   const usedTokens = totalInput + outputTokens;
+  const deltaTokens = prevTurnUsed !== null ? usedTokens - prevTurnUsed : null;
+  const cacheSavedUsd = Number(((cacheRead * (REF_PRICE.input - REF_PRICE.cacheRead)) / 1_000_000).toFixed(4));
   const cacheHitRate = totalInput > 0 ? Number(((cacheRead / totalInput) * 100).toFixed(1)) : 0;
 
   const startMs = Date.parse(latestMeta?.createdAt || '');
@@ -232,16 +350,23 @@ function extractContextAndSpeed(traj, modelConfigs = []) {
   const tps = durationSec > 0 && outputTokens > 0 ? Number((outputTokens / durationSec).toFixed(1)) : 0;
   const grade = tps >= 80 ? '极速' : tps >= 35 ? '流畅' : tps > 0 ? '正常' : '待统计';
 
+  const labelMap = new Map();
+  for (const c of modelConfigs) {
+    const id = c?.modelOrAlias?.model;
+    if (id && c?.label) labelMap.set(id, c.label);
+  }
   const modelId = latestUsage.model || '';
   const matched = modelConfigs.find((c) => c?.modelOrAlias?.model === modelId);
   const canonicalModelId = matched?.modelId || modelId || 'unknown';
-  const modelLabel = matched?.label || modelId || '未知模型';
+  const modelLabel = matched?.label || formatModelLabel(modelId, labelMap);
   const budgetTokens = resolveModelContextLimit(canonicalModelId, modelLabel);
   const percent = Number(Math.min(100, (usedTokens / budgetTokens) * 100).toFixed(1));
 
   return {
     hasData: true,
     usedTokens,
+    deltaTokens,
+    cacheSavedUsd,
     budgetTokens,
     budgetSource: 'model_default',
     remainingTokens: Math.max(0, budgetTokens - usedTokens),
@@ -286,6 +411,7 @@ async function aggregateHistory(summaries, currentId, currentTraj, modelConfigs 
   let totalCache = 0;
   let totalOutput = 0;
   let totalCostUsd = 0;
+  let totalCalls = 0;
   let sessionCount = 0;
   let firstDate = '';
 
@@ -334,20 +460,38 @@ async function aggregateHistory(summaries, currentId, currentTraj, modelConfigs 
       dailyMap[ymd].calls += 1;
 
       const rawModelId = u.model || 'unknown';
-      const modelLabel = labelMap.get(rawModelId) || rawModelId;
+      const modelLabel = formatModelLabel(rawModelId, labelMap);
       if (!modelStats.has(modelLabel)) {
-        modelStats.set(modelLabel, { label: modelLabel, tokens: 0, calls: 0, costUsd: 0 });
+        modelStats.set(modelLabel, {
+          label: modelLabel,
+          tokens: 0,
+          calls: 0,
+          costUsd: 0,
+          inputTokens: 0,
+          cacheRead: 0,
+          outputTokens: 0,
+          durationSec: 0,
+        });
       }
       const ms = modelStats.get(modelLabel);
       ms.tokens += sum;
       ms.calls += 1;
       ms.costUsd += cost;
+      ms.inputTokens += inp;
+      ms.cacheRead += cache;
+      const sMs = Date.parse(meta?.createdAt || '');
+      const eMs = Date.parse(meta?.completedAt || '');
+      if (Number.isFinite(sMs) && Number.isFinite(eMs) && eMs > sMs && out > 0) {
+        ms.outputTokens += out;
+        ms.durationSec += (eMs - sMs) / 1000;
+      }
 
       totalTokens += sum;
       totalInput += inp;
       totalCache += cache;
       totalOutput += out;
       totalCostUsd += cost;
+      totalCalls += 1;
     }
     if (hasUsageInSession) sessionCount++;
   }
@@ -360,8 +504,12 @@ async function aggregateHistory(summaries, currentId, currentTraj, modelConfigs 
   let todayTokens = 0, todayCost = 0;
   let monthTokens = 0, monthCost = 0, monthActiveDays = 0;
   let yearTokens = 0, yearCost = 0, yearActiveDays = 0;
+  let peakDay = null;
 
   for (const [ymd, rec] of Object.entries(dailyMap)) {
+    if (rec.total > 0 && (!peakDay || rec.total > peakDay.tokens)) {
+      peakDay = { ymd, tokens: rec.total };
+    }
     if (ymd === todayKey) {
       todayTokens += rec.total;
       todayCost += rec.costUsd;
@@ -378,20 +526,42 @@ async function aggregateHistory(summaries, currentId, currentTraj, modelConfigs 
     }
   }
 
+  // 计算连续活跃天数（若今日尚无消耗，允许从昨日起算）
+  let streakDays = 0;
+  const cursor = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  if (!((dailyMap[formatLocalYmd(cursor)]?.total || 0) > 0)) {
+    cursor.setDate(cursor.getDate() - 1);
+  }
+  while ((dailyMap[formatLocalYmd(cursor)]?.total || 0) > 0) {
+    streakDays++;
+    cursor.setDate(cursor.getDate() - 1);
+  }
+
+  const totalCacheSavedUsd = Number(((totalCache * (REF_PRICE.input - REF_PRICE.cacheRead)) / 1_000_000).toFixed(2));
+
   const modelBreakdown = [...modelStats.values()]
     .sort((a, b) => b.tokens - a.tokens)
     .slice(0, 5)
-    .map((m) => ({
-      label: m.label,
-      tokens: m.tokens,
-      calls: m.calls,
-      costUsd: Number(m.costUsd.toFixed(2)),
-      sharePercent: totalTokens > 0 ? Number(((m.tokens / totalTokens) * 100).toFixed(1)) : 0,
-    }));
+    .map((m) => {
+      const mTotalIn = m.inputTokens + m.cacheRead;
+      return {
+        label: m.label,
+        tokens: m.tokens,
+        calls: m.calls,
+        costUsd: Number(m.costUsd.toFixed(2)),
+        sharePercent: totalTokens > 0 ? Number(((m.tokens / totalTokens) * 100).toFixed(1)) : 0,
+        avgTps: m.durationSec > 0 ? Number((m.outputTokens / m.durationSec).toFixed(1)) : 0,
+        cacheHitRate: mTotalIn > 0 ? Number(((m.cacheRead / mTotalIn) * 100).toFixed(1)) : 0,
+      };
+    });
 
   const result = {
     firstDate,
     sessionCount,
+    totalCalls,
+    streakDays,
+    totalCacheSavedUsd,
+    peakDay,
     usdToCny: USD_TO_CNY,
     total: { tokens: totalTokens, costUsd: Number(totalCostUsd.toFixed(2)), input: totalInput, cache: totalCache, output: totalOutput },
     today: { tokens: todayTokens, costUsd: Number(todayCost.toFixed(2)) },
